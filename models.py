@@ -30,7 +30,6 @@ class Company(Base):
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(200), nullable=False)
 
-    # Assigned by Platform Super Admin during approval.
     company_code = Column(
         String(30),
         unique=True,
@@ -59,12 +58,6 @@ class Company(Base):
 
 
 class OfficeLocation(Base):
-    """
-    Each company can register multiple office branches.
-    Office attendance is allowed within 100 meters
-    of any active office location belonging to the company.
-    """
-
     __tablename__ = "office_locations"
 
     __table_args__ = (
@@ -164,11 +157,6 @@ class Project(Base):
 
 
 class ProjectLocation(Base):
-    """
-    A project can have multiple GPS points:
-    start, middle, end, and other work sections.
-    """
-
     __tablename__ = "project_locations"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -264,7 +252,6 @@ class Attendance(Base):
     __tablename__ = "attendance"
 
     __table_args__ = (
-        # One attendance record per worker, date and session.
         UniqueConstraint(
             "worker_id",
             "attendance_date",
@@ -287,13 +274,11 @@ class Attendance(Base):
         index=True,
     )
 
-    # "office" or "site"
     attendance_type = Column(
         String(20),
         nullable=False,
     )
 
-    # Used for site attendance.
     project_id = Column(
         Integer,
         ForeignKey("projects.id"),
@@ -301,7 +286,6 @@ class Attendance(Base):
         index=True,
     )
 
-    # Used for office attendance.
     office_location_id = Column(
         Integer,
         ForeignKey("office_locations.id"),
@@ -311,7 +295,6 @@ class Attendance(Base):
 
     session = Column(String(20), nullable=False)
 
-    # Ethiopian local calendar date, calculated by backend.
     attendance_date = Column(Date, nullable=False)
 
     recorded_at = Column(
@@ -323,11 +306,21 @@ class Attendance(Base):
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
 
+    gps_accuracy = Column(Float, nullable=True)
+
     distance_meters = Column(Float, nullable=True)
 
     gps_alert = Column(Boolean, default=False, nullable=False)
 
-    # This field must only be set after real biometric verification.
+    # Digital signature drawn by the worker
+    signature_data = Column(Text, nullable=False)
+
+    signature_timestamp = Column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False,
+    )
+
     biometric_verified = Column(
         Boolean,
         default=False,
