@@ -1,5 +1,130 @@
-✍️ የሰራተኛ ፊርማ
-በታች ባለው ቦታ ላይ በጣትዎ ፊርማዎን ያድርጉ። ከዚያ አረጋግጥ የሚለውን ይጫኑ።
 
-↺ አጽዳ
-✓ አረጋግጥ
+<!DOCTYPE html>
+<html lang="am">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AttendPro Signature</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:18px;font-family:Arial,sans-serif;background:#f1f5f9;color:#172033}
+.container{max-width:500px;margin:auto;background:white;padding:20px;border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.07)}
+h2{text-align:center;color:#166534}
+p{text-align:center;line-height:1.7;font-size:14px}
+#signatureCanvas{width:100%;height:220px;display:block;background:#fff;border:2px dashed #94a3b8;border-radius:12px;touch-action:none}
+.buttons{display:flex;gap:10px;margin-top:15px}
+button{flex:1;padding:14px;border:none;border-radius:10px;font-size:16px;font-weight:bold}
+#clearBtn{background:#e2e8f0;color:#1e293b}
+#submitBtn{background:#15803d;color:white}
+button:disabled{opacity:.5}
+#message{margin-top:15px;text-align:center;font-weight:bold}
+</style>
+</head>
+<body>
+<div class="container">
+<h2>✍️ የሰራተኛ ፊርማ</h2>
+<p>በታች ባለው ቦታ ላይ በጣትዎ ፊርማዎን ያድርጉ። ከዚያ አረጋግጥ የሚለውን ይጫኑ።</p>
+<canvas id="signatureCanvas"></canvas>
+<div class="buttons">
+<button id="clearBtn" type="button">↺ አጽዳ</button>
+<button id="submitBtn" type="button">✓ አረጋግጥ</button>
+</div>
+<div id="message"></div>
+</div>
+<script>
+const tg=window.Telegram?.WebApp;
+if(tg){tg.ready();tg.expand();}
+const canvas=document.getElementById("signatureCanvas");
+const ctx=canvas.getContext("2d");
+const clearBtn=document.getElementById("clearBtn");
+const submitBtn=document.getElementById("submitBtn");
+const message=document.getElementById("message");
+let drawing=false;
+let hasSignature=false;
+
+function setupCanvas(){
+const rect=canvas.getBoundingClientRect();
+const ratio=window.devicePixelRatio||1;
+canvas.width=rect.width*ratio;
+canvas.height=rect.height*ratio;
+ctx.setTransform(ratio,0,0,ratio,0,0);
+ctx.lineWidth=3;
+ctx.lineCap="round";
+ctx.lineJoin="round";
+ctx.strokeStyle="#111827";
+ctx.fillStyle="#ffffff";
+ctx.fillRect(0,0,rect.width,rect.height);
+}
+setupCanvas();
+
+function getPosition(event){
+const rect=canvas.getBoundingClientRect();
+return{x:event.clientX-rect.left,y:event.clientY-rect.top};
+}
+
+canvas.addEventListener("pointerdown",function(event){
+event.preventDefault();
+drawing=true;
+hasSignature=true;
+canvas.setPointerCapture(event.pointerId);
+const pos=getPosition(event);
+ctx.beginPath();
+ctx.moveTo(pos.x,pos.y);
+});
+
+canvas.addEventListener("pointermove",function(event){
+if(!drawing)return;
+event.preventDefault();
+const pos=getPosition(event);
+ctx.lineTo(pos.x,pos.y);
+ctx.stroke();
+});
+
+function stopDrawing(){
+if(!drawing)return;
+drawing=false;
+ctx.closePath();
+}
+canvas.addEventListener("pointerup",stopDrawing);
+canvas.addEventListener("pointercancel",stopDrawing);
+
+clearBtn.addEventListener("click",function(){
+setupCanvas();
+hasSignature=false;
+message.textContent="";
+});
+
+submitBtn.addEventListener("click",function(){
+if(!hasSignature){
+message.textContent="እባክዎ መጀመሪያ ፊርማዎን ያድርጉ።";
+message.style.color="#dc2626";
+return;
+}
+if(!tg){
+message.textContent="ይህ ፋይል በTelegram Mini App ውስጥ መከፈት አለበት።";
+message.style.color="#dc2626";
+return;
+}
+const signature=canvas.toDataURL("image/png");
+const payload={
+type:"attendpro_signature",
+signature_data:signature,
+signed_at:new Date().toISOString()
+};
+submitBtn.disabled=true;
+clearBtn.disabled=true;
+message.textContent="ፊርማው እየተላከ ነው...";
+message.style.color="#166534";
+try{
+tg.sendData(JSON.stringify(payload));
+}catch(error){
+submitBtn.disabled=false;
+clearBtn.disabled=false;
+message.textContent="ማስተላለፍ አልተሳካም። እንደገና ይሞክሩ።";
+message.style.color="#dc2626";
+}
+});
+</script>
+</body>
+</html>
