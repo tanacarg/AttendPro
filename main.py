@@ -1,5 +1,7 @@
 
 import os
+import json
+import base64
 import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -50,6 +52,105 @@ telegram_app = None
 
 
 # --------------------------------------------------
+# SIGNATURE WEB APP DATA HANDLER
+# --------------------------------------------------
+
+async def signature_webapp_handler(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+):
+    """Receive signature data sent by Telegram Mini App."""
+
+    message = update.effective_message
+    user = update.effective_user
+
+    if not message or not user or not message.web_app_data:
+        return
+
+    try:
+        raw_data = message.web_app_data.data
+
+        # Parse JSON payload
+        payload = json.loads(raw_data)
+
+        if not isinstance(payload, dict):
+            raise ValueError("Invalid payload format")
+
+        # Verify payload type
+        if payload.get("type") != "attendpro_signature":
+            raise ValueError("Unknown WebApp payload type")
+
+        signature_data = payload.get("signature_data")
+
+        if not isinstance(signature_data, str):
+            raise ValueError("Signature data missing")
+
+        # Validate image data prefix
+        prefix = "data:image/png;base64,"
+
+        if not signature_data.startswith(prefix):
+            raise ValueError("Invalid signature image format")
+
+        encoded_image = signature_data[len(prefix):]
+
+        # Limit encoded data size
+        if len(encoded_image) > 500_000:
+            raise ValueError("Signature image is too large")
+
+        # Validate Base64 data
+        decoded_image = base64.b64decode(
+            encoded_image,
+            validate=True,
+        )
+
+        if not decoded_image:
+            raise ValueError("Empty signature image")
+
+        # Store temporarily in Telegram user's session
+        context.user_data["attendpro_signature"] = {
+            "signature_data": signature_data,
+            "telegram_user_id": user.id,
+            "received_at": datetime.now(
+                timezone.utc
+            ).isoformat(),
+        }
+
+        logger.info(
+            "Signature received from Telegram user ID %s",
+            user.id,
+        )
+
+        await message.reply_text(
+            "✅ ፊርማዎ በትክክል ተቀብሏል።\n\n"
+            "በAttendance ምዝገባ ሂደት ውስጥ "
+            "ከGPS እና ከሠራተኛ መረጃዎ ጋር "
+            "ይገናኛል።"
+        )
+
+    except (json.JSONDecodeError, ValueError, TypeError) as exc:
+        logger.warning(
+            "Invalid signature data from Telegram user %s: %s",
+            user.id if user else "unknown",
+            exc,
+        )
+
+        await message.reply_text(
+            "❌ የፊርማ ዳታው ትክክል አይደለም። "
+            "እባክዎ እንደገና ይፈርሙ።"
+        )
+
+    except Exception:
+        logger.exception(
+            "Unexpected signature handler error"
+        )
+
+        await message.reply_text(
+            "⚠️ ፊርማዎን ለመቀበል ችግር ተፈጥሯል። "
+            "እንደገና ይሞክሩ።"
+        )
+
+
+# --------------------------------------------------
 # TELEGRAM ERROR HANDLER
 # --------------------------------------------------
 
@@ -77,13 +178,19 @@ async def lifespan(app: FastAPI):
 
     # Validate environment variables
     if not BOT_TOKEN:
-        raise RuntimeError("TELEGRAM_BOT_TOKEN is missing.")
+        raise RuntimeError(
+            "TELEGRAM_BOT_TOKEN is missing."
+        )
 
     if not WEBHOOK_URL:
-        raise RuntimeError("WEBHOOK_URL is missing.")
+        raise RuntimeError(
+            "WEBHOOK_URL is missing."
+        )
 
     if not WEBHOOK_SECRET:
-        raise RuntimeError("WEBHOOK_SECRET is missing.")
+        raise RuntimeError(
+            "WEBHOOK_SECRET is missing."
+        )
 
     # Build Telegram application
     telegram_app = (
@@ -101,6 +208,14 @@ async def lifespan(app: FastAPI):
 
         telegram_app.add_handler(
             CommandHandler("help", help_command)
+        )
+
+        # Receive Telegram Mini App signature data
+        telegram_app.add_handler(
+            MessageHandler(
+                filters.StatusUpdate.WEB_APP_DATA,
+                signature_webapp_handler,
+            )
         )
 
         # Register menu text handler
@@ -139,7 +254,9 @@ async def lifespan(app: FastAPI):
             bot_info.username,
         )
 
-        logger.info("Webhook configured successfully.")
+        logger.info(
+            "Webhook configured successfully."
+        )
 
         yield
 
@@ -150,8 +267,7 @@ async def lifespan(app: FastAPI):
         raise
 
     finally:
-        # Stop the application but preserve the webhook.
-        # Telegram can retain updates while the service restarts.
+        # Stop the application but preserve webhook
         if telegram_app is not None:
             try:
                 if telegram_app.running:
@@ -181,7 +297,7 @@ app = FastAPI(
     description=(
         "Smart Workforce & Attendance Management System"
     ),
-    version="1.0.1",
+    version="1.0.2",
     lifespan=lifespan,
 )
 
@@ -331,7 +447,9 @@ def database_health():
 
         raise HTTPException(
             status_code=503,
-            detail="Database connection could not be verified.",
+            detail=(
+                "Database connection could not be verified."
+            ),
         )
 
 
@@ -343,5 +461,5 @@ def database_health():
 def api_home():
     return {
         "message": "Welcome to AttendPro API",
-        "version": "1.0.1",
+        "version": "1.0.2",
     }
