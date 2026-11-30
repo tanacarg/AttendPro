@@ -24,6 +24,7 @@ from database import init_db, engine
 from companies import router as companies_router
 from login import router as auth_router
 from employees import router as employees_router
+from projects import router as projects_router
 
 from bot import start, help_command, menu_handler
 
@@ -70,13 +71,11 @@ async def signature_webapp_handler(
     try:
         raw_data = message.web_app_data.data
 
-        # Parse JSON payload
         payload = json.loads(raw_data)
 
         if not isinstance(payload, dict):
             raise ValueError("Invalid payload format")
 
-        # Verify payload type
         if payload.get("type") != "attendpro_signature":
             raise ValueError("Unknown WebApp payload type")
 
@@ -85,7 +84,6 @@ async def signature_webapp_handler(
         if not isinstance(signature_data, str):
             raise ValueError("Signature data missing")
 
-        # Validate image data prefix
         prefix = "data:image/png;base64,"
 
         if not signature_data.startswith(prefix):
@@ -93,11 +91,9 @@ async def signature_webapp_handler(
 
         encoded_image = signature_data[len(prefix):]
 
-        # Limit encoded data size
         if len(encoded_image) > 500_000:
             raise ValueError("Signature image is too large")
 
-        # Validate Base64 data
         decoded_image = base64.b64decode(
             encoded_image,
             validate=True,
@@ -106,7 +102,6 @@ async def signature_webapp_handler(
         if not decoded_image:
             raise ValueError("Empty signature image")
 
-        # Store temporarily in Telegram user's session
         context.user_data["attendpro_signature"] = {
             "signature_data": signature_data,
             "telegram_user_id": user.id,
@@ -172,11 +167,9 @@ async def telegram_error_handler(
 async def lifespan(app: FastAPI):
     global telegram_app
 
-    # Initialize database
     init_db()
     logger.info("AttendPro database initialized.")
 
-    # Validate environment variables
     if not BOT_TOKEN:
         raise RuntimeError(
             "TELEGRAM_BOT_TOKEN is missing."
@@ -192,7 +185,6 @@ async def lifespan(app: FastAPI):
             "WEBHOOK_SECRET is missing."
         )
 
-    # Build Telegram application
     telegram_app = (
         Application.builder()
         .token(BOT_TOKEN)
@@ -201,7 +193,6 @@ async def lifespan(app: FastAPI):
     )
 
     try:
-        # Register commands
         telegram_app.add_handler(
             CommandHandler("start", start)
         )
@@ -210,7 +201,6 @@ async def lifespan(app: FastAPI):
             CommandHandler("help", help_command)
         )
 
-        # Receive Telegram Mini App signature data
         telegram_app.add_handler(
             MessageHandler(
                 filters.StatusUpdate.WEB_APP_DATA,
@@ -218,7 +208,6 @@ async def lifespan(app: FastAPI):
             )
         )
 
-        # Register menu text handler
         telegram_app.add_handler(
             MessageHandler(
                 filters.TEXT & ~filters.COMMAND,
@@ -226,16 +215,13 @@ async def lifespan(app: FastAPI):
             )
         )
 
-        # Register error handler
         telegram_app.add_error_handler(
             telegram_error_handler
         )
 
-        # Initialize and start Telegram application
         await telegram_app.initialize()
         await telegram_app.start()
 
-        # Configure webhook
         webhook_address = (
             f"{WEBHOOK_URL}/telegram/webhook"
         )
@@ -246,7 +232,6 @@ async def lifespan(app: FastAPI):
             allowed_updates=Update.ALL_TYPES,
         )
 
-        # Verify bot identity
         bot_info = await telegram_app.bot.get_me()
 
         logger.info(
@@ -267,7 +252,6 @@ async def lifespan(app: FastAPI):
         raise
 
     finally:
-        # Stop the application but preserve webhook
         if telegram_app is not None:
             try:
                 if telegram_app.running:
@@ -297,7 +281,7 @@ app = FastAPI(
     description=(
         "Smart Workforce & Attendance Management System"
     ),
-    version="1.0.2",
+    version="1.0.3",
     lifespan=lifespan,
 )
 
@@ -309,6 +293,7 @@ app = FastAPI(
 app.include_router(auth_router)
 app.include_router(companies_router)
 app.include_router(employees_router)
+app.include_router(projects_router)
 
 
 # --------------------------------------------------
@@ -322,7 +307,6 @@ async def telegram_webhook(
         default=None
     ),
 ):
-    # Verify Telegram webhook secret
     if (
         not WEBHOOK_SECRET
         or x_telegram_bot_api_secret_token != WEBHOOK_SECRET
@@ -332,7 +316,6 @@ async def telegram_webhook(
             detail="Invalid webhook secret",
         )
 
-    # Check bot readiness
     if telegram_app is None or not telegram_app.running:
         raise HTTPException(
             status_code=503,
@@ -461,5 +444,5 @@ def database_health():
 def api_home():
     return {
         "message": "Welcome to AttendPro API",
-        "version": "1.0.2",
+        "version": "1.0.3",
     }
