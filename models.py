@@ -313,12 +313,13 @@ class Attendance(Base):
     gps_alert = Column(Boolean, default=False, nullable=False)
 
     # Digital signature drawn by the worker
-    signature_data = Column(Text, nullable=False)
+    # Nullable for legacy attendance records
+    signature_data = Column(Text, nullable=True)
 
     signature_timestamp = Column(
         DateTime(timezone=True),
         default=utc_now,
-        nullable=False,
+        nullable=True,
     )
 
     biometric_verified = Column(
